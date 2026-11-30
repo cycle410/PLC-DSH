@@ -44,6 +44,8 @@
 
 生成后默认自动跑一次**静态校验**（`verify: false` 可关闭），结果写在工具返回里；也可以用 `plc_sysmac` 的 `verify` 动作单独复查。校验不是原厂编译器：它抓的是生成最容易犯的错（未声明变量、重复定义、地址冲突、块不配平）。
 
+写完还会做一次**回读比对**：重新解析生成的 `.smc2`，把实际存储的 ST 正文与请求的每个 POU 逐字比较（忽略空白差异），返回 `Read-back: N/N POU body/bodies matched`；不一致会列出 POU，避免「文件生成了但内容没写对」。
+
 要**生成后立刻拿原厂编译结果**，给 `create` 加 `compile: true`：写完工程就复制副本、提权打开 Sysmac、跑 F7 + 重编译，并把真实错误带回来。实测一个「漏声明变量」的闭环：
 
 ```
@@ -183,6 +185,13 @@
 
 面板只展示**扫描目录内**的工程；`plc_sysmac` 读写工程也要求路径在扫描目录内（唯一例外是随插件附带的 `examples/AgentPLC_Demo.smc2` 模板）。`plc_st convert` 的输入是任意 `.st` 源码路径，`plc_tia` 的工程路径由 Openness 直接打开，这两者不受扫描目录限制。
 
+## 安全边界
+
+- **只做离线工程编辑和编译**：不下载、不上线、不写真实 PLC，也不改硬件组态；IO 地址、任务周期、现场接线仍由你确认。
+- **生成的是草稿**：先在仿真或离线环境验证，再下载到设备；急停、安全门、双手操作、过载保护必须由独立的安全回路/硬件实现，程序联锁不能替代。
+- 破坏性操作只有显式的 `deleteBlocks`（TIA，需二次确认）和 `create` 覆盖输出（会先备份）；IO 和任务分配默认不动。
+- 每次写入后做回读比对，编译只对副本执行；原工程不会被修改。
+
 ## 前提与已知限制
 
 **当前能力范围（重要）**：
@@ -225,7 +234,7 @@
 - **autoFix + 真实闭环**：以真实 `.smc2` 工程为模板，新程序 `PRG_CommWatch` 使用全局 `CommOk` 但没声明；`create` 加 `autoFix:true` 自动补 `CommOk:BOOL` 的 `VAR_EXTERNAL`，静态校验 `0 error(s)`，原厂编译 `0 error(s), 0 warning(s)`（`PRG_CommWatch` 未挂任务，任务仍归用户）。顺带修了两处：静态校验曾把 `T#1s` 里的 `s` 误报成未声明标识符；`create` 的输出在扫描目录外（如 `%TEMP%`、文档）时编译会被扫描目录规则挡住。
 - **TIA 编译错误可读**：Openness 的块级消息 `Description` 是空的，但递归子消息带真实错误文本和行号；驱动现在把所属块一路传下去，实测一个坏工程返回 `29 error(s)`，摘要形如 `Error: Tag "DB_SD".Main not defined. [OB_SD (OB123) line 3]`，所以 TIA 也能按真实错误改。
 - **TIA 块接口可读**：Openness 对象模型不暴露块接口，所以 `readBlocks` 先把块导出成 Simatic ML，再由 Host 解析 `<Interface><Sections>`；实测一个 OB 样例读出 `Input 2: Initial_Call, Remanence`（含注释），解析器在真实导出上覆盖 FB/FC/OB 的 Input/Output/InOut/Static/Temp/Constant。**不一致（有编译错误）的块 TIA 拒绝导出**，这时会明确返回「先修错误再读」，不会给空接口。
-- **内置示例模板**：`plc_sysmac create` 可直接以 `examples/AgentPLC_Demo.smc2` 为模板（不需要把它加进扫描目录），生成的 `PRG_Example` **默认不挂任务**（任务由你在 Sysmac 里分配），静态校验 `0 error(s)`；面板「新建工程」的模板下拉里也能选到「内置示例」，不填输出路径时写到「文档」目录。
+- **内置示例模板**：`plc_sysmac create` 可直接以 `examples/AgentPLC_Demo.smc2` 为模板（不需要把它加进扫描目录），生成的 `PRG_Demo` **默认不挂任务**（任务由你在 Sysmac 里分配），静态校验 `0 error(s)`；面板「新建工程」的模板下拉里也能选到「内置示例」，不填输出路径时写到「文档」目录。
 - **ST 转换（本机真实文件）**：一个真实 `.st` 源文件转出 6 个数据类型；面板路由 `/st-source`、`/st-xml`（IEC 61131-10）与 `/st-xml&format=plcopen` 均返回 200，中文路径正常。
 
 未验证（环境或权限不具备）：

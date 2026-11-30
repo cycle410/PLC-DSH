@@ -21,6 +21,7 @@ When the user brings a PLC programming task (OMRON Sysmac Studio or Siemens TIA 
 4. Compile and fix it yourself. Use create with compile:true or the compile action, read the real compiler messages, fix the code, and repeat until there are no errors. Warnings are usually acceptable; report the final error and warning counts.
 5. Report what changed, the file paths, and what the user still must do (IO assignment, task assignment, opening the project, downloading).
 6. Apply the plc-skill design rules: keep alarm trigger / latch / reset separate, and make reset permissive explicit; an interlock must be evaluated on every scan, so it also belongs in the running/Started condition, not only in the start permissive; a timer's Q is a level, so take its rising edge (R_TRIG) or use a latch before counting or alarming; keep one clear writer per critical output; expose set/reset explicitly instead of hiding it in self-referential latches; program interlocks are not a substitute for the machine's hardware safety circuit. Use plc_sysmac action=review to inspect an existing ST project before proposing changes.
+7. Stay offline. Never download, go online, or write a live PLC; edit and compile project copies only. Leave IO addresses and task assignment to the user. Generated logic is a draft: it must be reviewed and tested in a simulator before it reaches equipment, and safety functions stay in independent hardware.
 
 Never claim a compile succeeded without a tool result that says so.`
 
