@@ -114,6 +114,14 @@ try {
                 $result = Invoke-EplanAction $client "$($command.name)" $parameters
                 Write-Result ([pscustomobject]@{ ok = $result.ok -and $result.succeed; action = 'action'; name = "$($command.name)"; result = $result })
             }
+            'script' {
+                # EPLAN's ExecuteScript rejects backslash paths supplied through CallingContext; use forward slashes.
+                $scriptFile = ("$($command.scriptPath)" -replace '\\', '/')
+                if (-not $scriptFile) { throw 'scriptPath is required for script.' }
+                if (-not (Test-Path -LiteralPath $scriptFile)) { throw "Script file not found: $scriptFile" }
+                $result = Invoke-EplanAction $client 'ExecuteScript' @{ ScriptFile = $scriptFile }
+                Write-Result ([pscustomobject]@{ ok = $result.ok -and $result.succeed; action = 'script'; scriptPath = $scriptFile; result = $result })
+            }
             default { throw "Unknown action: $action" }
         }
     }
