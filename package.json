@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Left-sidebar PLC engineering workspace for OMRON Sysmac Studio and Siemens TIA Portal.",
+  "description": "Left-sidebar PLC engineering workspace for OMRON Sysmac Studio, Siemens TIA Portal and Schneider M221.",
   "license": "MIT",
   "keywords": [
     "dsh",
@@ -13,6 +13,8 @@
     "sysmac-studio",
     "tia-portal",
     "siemens",
+    "schneider",
+    "machine-expert",
     "structured-text"
   ],
   "scripts": {
@@ -31,6 +33,10 @@
     "lib",
     "powershell",
     "python/*.py",
+    "python/schneider/**/*.py",
+    "python/schneider/**/*.smbp",
+    "python/schneider/LICENSE",
+    "python/schneider/NOTICE.md",
     "scripts",
     "cordis.patch.yml",
     "locale/*.json",

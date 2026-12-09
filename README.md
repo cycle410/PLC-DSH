@@ -1,6 +1,6 @@
 # PLC 工程台 · AgentPLC workspace
 
-左侧栏里的 PLC 工程工作区，把对话、工程工具和项目知识放在同一个面板里。当前版本聚焦两条线：**欧姆龙 Sysmac Studio** 和 **西门子 TIA Portal**。仓库：<https://github.com/cycle410/PLC-DSH>
+左侧栏里的 PLC 工程工作区，把对话、工程工具和项目知识放在同一个面板里。当前版本聚焦三条线：**欧姆龙 Sysmac Studio**、**西门子 TIA Portal** 和 **施耐德 Machine Expert - Basic（M221）**。仓库：<https://github.com/cycle410/PLC-DSH>
 
 ## 面板能做什么
 
@@ -12,6 +12,7 @@
 - **设计审查**：对工程里所有 ST POU 跑一组来自 `plc-skill` 审查清单的规则——定时器 `Q` 电平计数、联锁只在启动瞬间判断、无关闭到位开关时关超时被排除、边沿实例只更新不读取、连续重复赋值、自引用锁存；结果按 P1/P2/P3 给出 POU、行号、代码片段和建议。面板「设计审查」按钮和 `plc_sysmac action=review` 都能用；实测 `干冰清洗_ST版本新框架` 命中 3 个 P1、4 个 P2、1 个 P3，与人工审查报告一致。
 - **ST → Sysmac XML**：把 `.st` 源文件（`TYPE` / `FUNCTION_BLOCK` / `PROGRAM`）转换成 Sysmac Studio 可导入的 **IEC 61131-10 XML**。转换器沿用工作区里已用官方 XSD 校验过的那套实现。
 - **博途 Openness**：用官方 `Siemens.Engineering` 接口列设备/块、导入 SCL 外部源并编译、编译 PLC、导出块 XML、读标签表、读块接口（`readBlocks`：输入/输出/InOut/Static/Temp/Constant 成员，带类型、起始值和注释），以及**删块**（`deleteBlocks`，用于清掉生成失败的块）。`plan` 只生成命令文件不动博途，`run` 才真正连博途。
+- **施耐德 M221 离线编辑**：`plc_schneider` 直接读写 Machine Expert - Basic 的 `.smbp`（纯 XML）：校验 M221 地址（`%I0.n` / `%Q0.n` / `%Mn` / `%TMn.Q` / `%Cn.D`），把 rung JSON 写成 IL 并回读比对，支持 NO/NC/上升沿/下降沿、OUT/SET/RST、TON/TOF/TP、CTU 和并联分支；不需要装 Machine Expert 也能生成和检查，编译仍需在 Machine Expert 里做。
 - **工具链体检**：TIA Portal / Openness 程序集 / `Siemens TIA Openness` 用户组、Sysmac Studio、.NET Framework、PowerShell、Python 3，一次看清。
 
 ## 直接生成工程文件
@@ -119,6 +120,7 @@
 | `plc_sysmac` | `scan` / `overview` / `variables` / `pou` / `export-variables` / `design` / `create` / `verify` / `review` / `compile`：读写 `.smc2`、静态校验、plc-skill 设计审查、原厂编译 |
 | `plc_st` | `scan` / `convert`：`.st` → Sysmac 可导入的 IEC 61131-10 XML |
 | `plc_tia` | `plan` / `run`：通过 TIA Openness 建工程、列块、导入 SCL、删块、编译、导出块、读标签表、读块接口（`readBlocks`） |
+| `plc_schneider` | `status` / `instructions` / `listTemplates` / `new` / `write` / `read` / `validate`：离线编辑施耐德 M221 `.smbp`（rung JSON → IL，写后回读） |
 | `plc_io` | 统一 IO 清单：输入 / 输出 / IO 区 / 存储 / 内部，带地址与所属变量表（只读） |
 
 面板和工具用的是同一套 Host 实现，面板上的按钮只是把这些操作做成了可视化入口。
@@ -244,10 +246,12 @@
 - **编译窗口是自绘界面**：错误行靠 UIA 文本读取（实测能拿到消息、POU、行列），截图 + OCR 仅作兜底；如果某天 OMRON 改版导致 UIA 文本变化，OCR 结果可能不完整。
 - **Sysmac Studio 编译生成工程**：生成的 `.smc2` 已确认能在 Sysmac 里打开；也可以直接用 `plc_sysmac compile` 跑原厂编译取证（生成工程里未替换的 POU 可能引用旧变量，编译会如实报出来）。
 - **博途下载到真实 PLC / 仿真**：Openness 只做到创建、导入、编译、导出；下载与在线监视不在本插件范围。
+- **施耐德原厂编译**：本机没有装 Machine Expert - Basic，`plc_schneider` 只验证了离线 `.smbp` 新建/写入/回读/校验；编译需要在装了该软件的机器上打开工程完成（插件不驱动它的 GUI）。
 
 ## 来源
 
 - `.smc2` 解析思路与 ST 转换器来自本机工作区 `<文档>\deepseek-harness\default-workspace\_脚本\`（`ladder.py`、`st2plcopen.py`、`st2iec61131.py`），转换器已按插件需要包成 `python/convert_st.py`。
+- 施耐德 M221 的 `.smbp` 编解码、TM221M16R 模板和地址校验来自 `agentthink/plc-mcp-hub` 的 Apache-2.0 backend（`python/schneider/`，原 LICENSE 与 NOTICE 一并保留），插件只加了一个 JSON CLI 桥。
 - 面板与工具的实现约定见 DSH 插件文档：`sidebar.panellist` 全局面板入口、`main` 面板插槽、Host 侧 `webServer` 只读数据路由。
 
 ## 部署到你的 DSH agent
