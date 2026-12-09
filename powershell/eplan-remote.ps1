@@ -57,7 +57,7 @@ function Invoke-EplanAction($Client, [string]$ActionName, $Parameters) {
 }
 
 try {
-    $command = Get-Content -Raw -LiteralPath $CommandFile | ConvertFrom-Json
+    $command = Get-Content -Raw -LiteralPath $CommandFile -Encoding UTF8 | ConvertFrom-Json
     $action = "$($command.action)"
     $installs = @(Find-EplanInstalls)
     $process = Get-Process -Name EPLAN -ErrorAction SilentlyContinue | Select-Object -First 1
