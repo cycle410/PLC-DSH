@@ -46,6 +46,7 @@ window.__ModuleLoader__.load({
         'list.roots': '扫描 {n} 个目录',
         'list.truncated': '扫描达到上限，结果可能不完整',
         'list.counts': '{sysmac} 个 .smc2 · {tia} 个博途 · {schneider} 个 .smbp · {st} 个 .st',
+        'list.filterAll': '全部',
         'detail.emptyTitle': '选择一个工程',
         'detail.errorTitle': '读取失败',
         'detail.emptyBody': '左侧选择 .smc2 或博途工程可查看控制器、变量表、ST 程序和 IO 清单；选择 .st 源文件可以直接生成 Sysmac 可导入的 XML。',
@@ -256,6 +257,7 @@ window.__ModuleLoader__.load({
         'list.roots': '{n} scanned folders',
         'list.truncated': 'Scan hit its limit; results may be incomplete',
         'list.counts': '{sysmac} .smc2 · {tia} TIA · {schneider} .smbp · {st} .st',
+        'list.filterAll': 'All',
         'detail.emptyTitle': 'Select a project',
         'detail.errorTitle': 'Read failed',
         'detail.emptyBody': 'Pick a .smc2 or TIA project to read its controller, variables, ST programs and IO inventory; pick a .st source to build the Sysmac-importable XML.',
@@ -532,6 +534,24 @@ window.__ModuleLoader__.load({
 .ap-search::placeholder { color: var(--dsw-alias-label-secondary); }
 .ap-search:focus { outline: none; border-color: var(--dsw-alias-brand-primary); }
 .ap-search-wrap + .ap-projects { padding-top: 2px; }
+.ap-kindbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px; }
+.ap-kind-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--dsw-alias-border-l1); background: transparent;
+  color: var(--dsw-alias-label-secondary); border-radius: 999px;
+  padding: 2px 8px; font-size: 10.5px; font-family: inherit; cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+.ap-kind-chip b { font-size: 10.5px; font-weight: 650; color: var(--dsw-alias-label-primary); }
+.ap-kind-chip:hover { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }
+.ap-kind-chip.active {
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent);
+  color: var(--dsw-alias-brand-primary);
+}
+.ap-kind-chip.active b { color: var(--dsw-alias-brand-primary); }
+.ap-kind-chip:disabled { opacity: 0.4; cursor: default; }
+.ap-kind-chip:disabled:hover { border-color: var(--dsw-alias-border-l1); color: var(--dsw-alias-label-secondary); }
 .ap-projects { flex: 1; overflow: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; }
 .ap-project {
   display: flex; flex-direction: column; gap: 3px;
@@ -570,6 +590,11 @@ window.__ModuleLoader__.load({
   border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 45%, transparent);
   background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
 }
+.ap-tag.schneider {
+  color: #0f766e;
+  border-color: color-mix(in srgb, #0f766e 45%, transparent);
+  background: color-mix(in srgb, #0f766e 12%, transparent);
+}
 .ap-list-foot {
   color: var(--dsw-alias-label-secondary); font-size: 10.5px;
   padding: 8px 16px 10px; border-top: 1px solid var(--dsw-alias-border-l1);
@@ -582,7 +607,7 @@ window.__ModuleLoader__.load({
 
 /* ---------------------------------------------------------------- detail */
 .ap-detail { overflow: auto; padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
-.ap-detail-head { display: flex; flex-direction: column; gap: 7px; }
+.ap-detail-head { display: flex; flex-direction: column; gap: 7px; padding-bottom: 10px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
 .ap-detail-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .ap-detail-name { font-size: 16px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-path {
@@ -1103,12 +1128,16 @@ window.__ModuleLoader__.load({
 
     const KIND_LABEL = { sysmac: 'SMC2', tia: 'TIA', schneider: 'M221', st: 'ST' }
 
-    function ProjectList({ data, query, selectedPath, onSelect, t }) {
+    function ProjectList({ data, query, selectedPath, kindFilter, onSelect, t }) {
+      const counts = data?.counts ?? { total: 0, sysmac: 0, tia: 0, schneider: 0, st: 0 }
       const projects = (data?.projects ?? []).filter((project) => {
+        if (kindFilter && kindFilter !== 'all' && project.kind !== kindFilter) return false
         if (!query) return true
         const needle = query.toLowerCase()
         return project.name.toLowerCase().includes(needle) || project.path.toLowerCase().includes(needle)
       })
+      const kindNames = { sysmac: 'SMC2', tia: 'TIA', schneider: 'M221', st: 'ST' }
+      const filters = [['all', t('list.filterAll'), counts.total ?? 0], ...Object.entries(kindNames).map(([kind, label]) => [kind, label, counts[kind] ?? 0])]
       return h(
         'aside',
         { className: 'ap-list' },
@@ -1128,6 +1157,24 @@ window.__ModuleLoader__.load({
             'aria-label': t('list.search'),
             onChange: (event) => onSelect({ query: event.target.value }),
           }),
+        ),
+        h(
+          'div',
+          { className: 'ap-kindbar' },
+          filters.map(([kind, label, count]) =>
+            h(
+              'button',
+              {
+                key: kind,
+                type: 'button',
+                className: `ap-kind-chip${(kindFilter || 'all') === kind ? ' active' : ''}`,
+                onClick: () => onSelect({ kind }),
+                disabled: data ? count === 0 && kind !== 'all' : false,
+              },
+              label,
+              h('b', null, String(count)),
+            ),
+          ),
         ),
         h(
           'div',
@@ -2569,6 +2616,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => registerLocaleDictionary(ctx), [ctx])
       const [state, setState] = React.useState({ loading: true, data: null, error: null })
       const [query, setQuery] = React.useState('')
+      const [kindFilter, setKindFilter] = React.useState('all')
       const [selectedPath, setSelectedPath] = React.useState(null)
       const [detail, setDetail] = React.useState({ loading: false, data: null, error: null })
       const [refreshToken, setRefreshToken] = React.useState(0)
@@ -2628,6 +2676,7 @@ window.__ModuleLoader__.load({
       const handleSelect = React.useCallback(
         (change) => {
           if (change.query !== undefined) setQuery(change.query)
+          if (change.kind !== undefined) setKindFilter(change.kind)
           if (change.path === undefined) return
           if (change.path === selectedPath) setDetailToken((value) => value + 1)
           else setSelectedPath(change.path)
@@ -2842,7 +2891,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'ap-body' },
-          h(ProjectList, { data: state.data, query, selectedPath, onSelect: handleSelect, t }),
+          h(ProjectList, { data: state.data, query, selectedPath, kindFilter, onSelect: handleSelect, t }),
           detail.loading
             ? h(
                 'section',

@@ -13,6 +13,7 @@
 - **ST → Sysmac XML**：把 `.st` 源文件（`TYPE` / `FUNCTION_BLOCK` / `PROGRAM`）转换成 Sysmac Studio 可导入的 **IEC 61131-10 XML**。转换器沿用工作区里已用官方 XSD 校验过的那套实现。
 - **博途 Openness**：用官方 `Siemens.Engineering` 接口列设备/块、导入 SCL 外部源并编译、编译 PLC、导出块 XML、读标签表、读块接口（`readBlocks`：输入/输出/InOut/Static/Temp/Constant 成员，带类型、起始值和注释），以及**删块**（`deleteBlocks`，用于清掉生成失败的块）。`plan` 只生成命令文件不动博途，`run` 才真正连博途。
 - **施耐德 M221**：扫描 `.smbp`，详情页按 POU 显示 rung、IL 和符号，并给出 Agent 交接提示；离线读取/写入，编译仍需在 Machine Expert - Basic 里完成。
+- **工程列表**：左侧按 SMC2 / TIA / M221 / ST 过滤，搜索名称或路径；状态条显示工具链和各类工程数量。
 - **施耐德 M221 离线编辑**：`plc_schneider` 直接读写 Machine Expert - Basic 的 `.smbp`（纯 XML）：校验 M221 地址（`%I0.n` / `%Q0.n` / `%Mn` / `%TMn.Q` / `%Cn.D`），把 rung JSON 写成 IL 并回读比对，支持 NO/NC/上升沿/下降沿、OUT/SET/RST、TON/TOF/TP、CTU 和并联分支；不需要装 Machine Expert 也能生成和检查，编译仍需在 Machine Expert 里做。
 - **工具链体检**：TIA Portal / Openness 程序集 / `Siemens TIA Openness` 用户组、Sysmac Studio、.NET Framework、PowerShell、Python 3，一次看清。
 
