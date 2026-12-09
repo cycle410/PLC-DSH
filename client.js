@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
       zh: {
         'nav.label': 'PLC 工程台',
         title: 'PLC 工程台',
-        subtitle: '欧姆龙 Sysmac Studio · 西门子 TIA Portal',
+        subtitle: '欧姆龙 Sysmac Studio · 西门子 TIA Portal · 施耐德 Machine Expert',
         refresh: '刷新',
         loading: '加载中…',
         retry: '重试',
@@ -220,7 +220,7 @@ window.__ModuleLoader__.load({
       en: {
         'nav.label': 'PLC workspace',
         title: 'PLC workspace',
-        subtitle: 'OMRON Sysmac Studio · Siemens TIA Portal',
+        subtitle: 'OMRON Sysmac Studio · Siemens TIA Portal · Schneider Machine Expert',
         refresh: 'Refresh',
         loading: 'Loading…',
         retry: 'Retry',
