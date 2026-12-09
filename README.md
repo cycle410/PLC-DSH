@@ -1,6 +1,6 @@
 # PLC 工程台 · AgentPLC workspace
 
-左侧栏里的 PLC 工程工作区，把对话、工程工具和项目知识放在同一个面板里。当前版本聚焦三条线：**欧姆龙 Sysmac Studio**、**西门子 TIA Portal** 和 **施耐德 Machine Expert - Basic（M221）**。仓库：<https://github.com/cycle410/PLC-DSH>
+左侧栏里的 PLC 工程工作区，把对话、工程工具和项目知识放在同一个面板里。当前版本聚焦三条 PLC 线：**欧姆龙 Sysmac Studio**、**西门子 TIA Portal**、**施耐德 Machine Expert - Basic（M221）**，并通过 Remote Client 接入 **EPLAN Electric P8** 做电气图纸与 PDF 导出。仓库：<https://github.com/cycle410/PLC-DSH>
 
 ## 面板能做什么
 
@@ -12,6 +12,7 @@
 - **设计审查**：对工程里所有 ST POU 跑一组来自 `plc-skill` 审查清单的规则——定时器 `Q` 电平计数、联锁只在启动瞬间判断、无关闭到位开关时关超时被排除、边沿实例只更新不读取、连续重复赋值、自引用锁存；结果按 P1/P2/P3 给出 POU、行号、代码片段和建议。面板「设计审查」按钮和 `plc_sysmac action=review` 都能用；实测 `干冰清洗_ST版本新框架` 命中 3 个 P1、4 个 P2、1 个 P3，与人工审查报告一致。
 - **ST → Sysmac XML**：把 `.st` 源文件（`TYPE` / `FUNCTION_BLOCK` / `PROGRAM`）转换成 Sysmac Studio 可导入的 **IEC 61131-10 XML**。转换器沿用工作区里已用官方 XSD 校验过的那套实现。
 - **博途 Openness**：用官方 `Siemens.Engineering` 接口列设备/块、导入 SCL 外部源并编译、编译 PLC、导出块 XML、读标签表、读块接口（`readBlocks`：输入/输出/InOut/Static/Temp/Constant 成员，带类型、起始值和注释），以及**删块**（`deleteBlocks`，用于清掉生成失败的块）。`plan` 只生成命令文件不动博途，`run` 才真正连博途。
+- **EPLAN Electric P8**：`plc_eplan` 通过 EPLAN 的 Remote Client API 连接正在运行的 EPLAN（2.9.4 实测）：查看安装/进程/端口、打开 `.elk` 工程、导出当前工程 PDF，以及执行任意 EPLAN action；面板状态卡显示 EPLAN 是否在运行。
 - **施耐德 M221**：扫描 `.smbp`，详情页按 POU 显示 rung、IL 和符号，并给出 Agent 交接提示；离线读取/写入，编译仍需在 Machine Expert - Basic 里完成。
 - **工程列表**：左侧按 SMC2 / TIA / M221 / ST 过滤，搜索名称或路径；状态条显示工具链和各类工程数量。
 - **施耐德 M221 离线编辑**：`plc_schneider` 直接读写 Machine Expert - Basic 的 `.smbp`（纯 XML）：校验 M221 地址（`%I0.n` / `%Q0.n` / `%Mn` / `%TMn.Q` / `%Cn.D`），把 rung JSON 写成 IL 并回读比对，支持 NO/NC/上升沿/下降沿、OUT/SET/RST、TON/TOF/TP、CTU 和并联分支；不需要装 Machine Expert 也能生成和检查，编译仍需在 Machine Expert 里做。
@@ -123,6 +124,7 @@
 | `plc_st` | `scan` / `convert`：`.st` → Sysmac 可导入的 IEC 61131-10 XML |
 | `plc_tia` | `plan` / `run`：通过 TIA Openness 建工程、列块、导入 SCL、删块、编译、导出块、读标签表、读块接口（`readBlocks`） |
 | `plc_schneider` | `status` / `instructions` / `listTemplates` / `new` / `write` / `read` / `validate`：离线编辑施耐德 M221 `.smbp`（rung JSON → IL，写后回读） |
+| `plc_eplan` | `status` / `open` / `exportPdf` / `action`：通过 EPLAN Remote Client 驱动正在运行的 EPLAN Electric P8 |
 | `plc_io` | 统一 IO 清单：输入 / 输出 / IO 区 / 存储 / 内部，带地址与所属变量表（只读） |
 
 面板和工具用的是同一套 Host 实现，面板上的按钮只是把这些操作做成了可视化入口。

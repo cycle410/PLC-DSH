@@ -23,6 +23,10 @@ window.__ModuleLoader__.load({
         'card.tia': '博途 TIA Openness',
         'card.schneider': '施耐德 Machine Expert',
         'card.schneiderOffline': '离线可编辑',
+        'card.eplan': 'EPLAN Electric P8',
+        'card.running': '运行中',
+        'card.notRunning': '未运行',
+        'card.eplanOffline': '未运行/未连接',
         'card.st': 'ST → Sysmac XML',
         'card.installed': '已安装',
         'card.notInstalled': '未安装',
@@ -234,6 +238,10 @@ window.__ModuleLoader__.load({
         'card.tia': 'TIA Portal Openness',
         'card.schneider': 'Schneider Machine Expert',
         'card.schneiderOffline': 'Offline editing ready',
+        'card.eplan': 'EPLAN Electric P8',
+        'card.running': 'running',
+        'card.notRunning': 'not running',
+        'card.eplanOffline': 'not running / not connected',
         'card.st': 'ST → Sysmac XML',
         'card.installed': 'Installed',
         'card.notInstalled': 'Not installed',
@@ -1069,6 +1077,15 @@ window.__ModuleLoader__.load({
       const sysmac = environment?.sysmacStudio
       const converter = data?.converter
       const schneider = data?.schneider
+      const [eplan, setEplan] = React.useState(null)
+      React.useEffect(() => {
+        const controller = new AbortController()
+        fetch('/agentplc/api/eplan/status', { credentials: 'same-origin', headers: { accept: 'application/json' }, signal: controller.signal })
+          .then((response) => response.json())
+          .then((payload) => setEplan(payload))
+          .catch(() => {})
+        return () => controller.abort()
+      }, [])
       const item = (tone, label, value) =>
         h(
           'div',
@@ -1115,6 +1132,13 @@ window.__ModuleLoader__.load({
             : schneider?.machineExpert?.installed
               ? t('card.installed')
               : t('card.schneiderOffline'),
+        ),
+        item(
+          eplan?.ok ? 'ok' : 'warn',
+          t('card.eplan'),
+          eplan?.ok
+            ? `${eplan.installs?.[0]?.version ?? 'EPLAN'} · ${eplan.process?.responding ? t('card.running') : t('card.notRunning')}`
+            : t('card.eplanOffline'),
         ),
         h(
           'div',

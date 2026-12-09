@@ -15,6 +15,7 @@
     "siemens",
     "schneider",
     "machine-expert",
+    "eplan",
     "structured-text"
   ],
   "scripts": {
