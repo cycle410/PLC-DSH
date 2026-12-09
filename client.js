@@ -21,6 +21,8 @@ window.__ModuleLoader__.load({
         'card.checking': '正在检测…',
         'card.sysmac': '欧姆龙 Sysmac Studio',
         'card.tia': '博途 TIA Openness',
+        'card.schneider': '施耐德 Machine Expert',
+        'card.schneiderOffline': '离线可编辑',
         'card.st': 'ST → Sysmac XML',
         'card.installed': '已安装',
         'card.notInstalled': '未安装',
@@ -43,7 +45,7 @@ window.__ModuleLoader__.load({
         'list.emptyNoRoots': '还没有扫描目录：点上方「添加文件夹」输入路径，或用「浏览…」选一个工程目录。',
         'list.roots': '扫描 {n} 个目录',
         'list.truncated': '扫描达到上限，结果可能不完整',
-        'list.counts': '{sysmac} 个 .smc2 · {tia} 个博途 · {st} 个 .st',
+        'list.counts': '{sysmac} 个 .smc2 · {tia} 个博途 · {schneider} 个 .smbp · {st} 个 .st',
         'detail.emptyTitle': '选择一个工程',
         'detail.errorTitle': '读取失败',
         'detail.emptyBody': '左侧选择 .smc2 或博途工程可查看控制器、变量表、ST 程序和 IO 清单；选择 .st 源文件可以直接生成 Sysmac 可导入的 XML。',
@@ -205,6 +207,13 @@ window.__ModuleLoader__.load({
         'handoff.copy': '复制提示词',
         'handoff.hint': '把提示词粘贴到对话里发送：Agent 会先读这个工程、给出方案，等你确认后再写程序和编译。',
         'copy.st': '用 plc_st 把「{path}」转成 Sysmac 可导入的 IEC 61131-10 XML；如果转换失败，把完整错误给我，并说明怎么改。',
+        'copy.schneider': '用 plc_schneider 读写施耐德 M221 工程「{path}」：先 read 看现有 rung；要改程序就把 rung JSON 给我，validate 通过后 write，写完会自动回读比对。编译需在 Machine Expert - Basic 里完成。',
+        'schneider.note': '离线读取 .smbp；写入会保留 .bak。编译需在 Machine Expert - Basic 中打开工程完成。',
+        'schneider.reading': '正在读取 .smbp…',
+        'schneider.noRungs': '工程里还没有 rung。',
+        'schneider.rungs': '{n} 个 rung',
+        'schneider.emptyRung': '（空网络）',
+        'schneider.symbols': '符号',
         'error.prefix': '读取失败：{error}',
       },
       en: {
@@ -222,6 +231,8 @@ window.__ModuleLoader__.load({
         'card.checking': 'Checking…',
         'card.sysmac': 'OMRON Sysmac Studio',
         'card.tia': 'TIA Portal Openness',
+        'card.schneider': 'Schneider Machine Expert',
+        'card.schneiderOffline': 'Offline editing ready',
         'card.st': 'ST → Sysmac XML',
         'card.installed': 'Installed',
         'card.notInstalled': 'Not installed',
@@ -244,7 +255,7 @@ window.__ModuleLoader__.load({
         'list.emptyNoRoots': 'No scanned folder yet: use "Add folder" above or pick a project folder with "Browse…".',
         'list.roots': '{n} scanned folders',
         'list.truncated': 'Scan hit its limit; results may be incomplete',
-        'list.counts': '{sysmac} .smc2 · {tia} TIA · {st} .st',
+        'list.counts': '{sysmac} .smc2 · {tia} TIA · {schneider} .smbp · {st} .st',
         'detail.emptyTitle': 'Select a project',
         'detail.errorTitle': 'Read failed',
         'detail.emptyBody': 'Pick a .smc2 or TIA project to read its controller, variables, ST programs and IO inventory; pick a .st source to build the Sysmac-importable XML.',
@@ -406,6 +417,13 @@ window.__ModuleLoader__.load({
         'handoff.copy': 'Copy prompt',
         'handoff.hint': 'Paste the prompt into the conversation: the agent reads this project, proposes an approach, and only after you approve writes and compiles the program.',
         'copy.st': 'Use plc_st to convert "{path}" to Sysmac-importable IEC 61131-10 XML; if conversion fails, show me the full converter error and how to fix it.',
+        'copy.schneider': 'Use plc_schneider on the Schneider M221 project "{path}": read the stored rungs first; for changes give me rung JSON, validate it, then write — the tool reads the file back. Compile in Machine Expert - Basic.',
+        'schneider.note': 'Reads the .smbp offline; writes keep a .bak. Compile by opening the project in Machine Expert - Basic.',
+        'schneider.reading': 'Reading .smbp…',
+        'schneider.noRungs': 'The project has no rungs yet.',
+        'schneider.rungs': '{n} rung(s)',
+        'schneider.emptyRung': '(empty network)',
+        'schneider.symbols': 'Symbols',
         'error.prefix': 'Read failed: {error}',
       },
     }
@@ -1025,6 +1043,7 @@ window.__ModuleLoader__.load({
       const tia = environment?.tiaPortal
       const sysmac = environment?.sysmacStudio
       const converter = data?.converter
+      const schneider = data?.schneider
       const item = (tone, label, value) =>
         h(
           'div',
@@ -1032,7 +1051,7 @@ window.__ModuleLoader__.load({
           h('span', { className: `ap-dot ${checking ? '' : tone}` }),
           h('div', { className: 'ap-status-text' }, h('span', { className: 'ap-status-label' }, label), h('span', { className: 'ap-status-value' }, value)),
         )
-      const counts = data?.counts ?? { sysmac: 0, tia: 0, st: 0 }
+      const counts = data?.counts ?? { sysmac: 0, tia: 0, schneider: 0, st: 0 }
       return h(
         'section',
         { className: 'ap-status' },
@@ -1063,17 +1082,26 @@ window.__ModuleLoader__.load({
           t('card.st'),
           checking ? t('card.checking') : converter?.ready ? t('card.converterReady', { python: converter.python }) : t('card.converterMissing'),
         ),
+        item(
+          schneider?.machineExpert?.installed ? 'ok' : 'warn',
+          t('card.schneider'),
+          checking
+            ? t('card.checking')
+            : schneider?.machineExpert?.installed
+              ? t('card.installed')
+              : t('card.schneiderOffline'),
+        ),
         h(
           'div',
           { className: 'ap-status-counts' },
-          ['sysmac', 'tia', 'st'].map((kind) =>
+          ['sysmac', 'tia', 'schneider', 'st'].map((kind) =>
             h('span', { className: 'ap-count', key: kind }, h('b', null, String(counts[kind] ?? 0)), KIND_LABEL[kind]),
           ),
         ),
       )
     }
 
-    const KIND_LABEL = { sysmac: 'SMC2', tia: 'TIA', st: 'ST' }
+    const KIND_LABEL = { sysmac: 'SMC2', tia: 'TIA', schneider: 'M221', st: 'ST' }
 
     function ProjectList({ data, query, selectedPath, onSelect, t }) {
       const projects = (data?.projects ?? []).filter((project) => {
@@ -1147,7 +1175,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'ap-list-foot' },
-          data ? h('div', null, t('list.counts', data.counts ?? { sysmac: 0, tia: 0, st: 0 })) : null,
+          data ? h('div', null, t('list.counts', data.counts ?? { sysmac: 0, tia: 0, schneider: 0, st: 0 })) : null,
           h('div', { title: (data?.roots ?? []).join('\n') }, t('list.roots', { n: (data?.roots ?? []).length })),
           data?.generatedAt ? h('div', null, t('list.generatedAt', { time: formatDate(data.generatedAt) })) : null,
           data?.truncated ? h('div', null, t('list.truncated')) : null,
@@ -1738,6 +1766,84 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function SchneiderDetail({ project, t, revision }) {
+      const [state, setState] = React.useState({ loading: true, data: null, error: null })
+      React.useEffect(() => {
+        const controller = new AbortController()
+        setState({ loading: true, data: null, error: null })
+        getJson(`/agentplc/api/schneider/read?path=${encodeURIComponent(project.path)}`, controller.signal)
+          .then((data) => setState({ loading: false, data, error: null }))
+          .catch((error) => {
+            if (error?.name === 'AbortError') return
+            setState({ loading: false, data: null, error: error.message })
+          })
+        return () => controller.abort()
+      }, [project.path, revision])
+      const data = state.data
+      const pous = data?.pous ?? []
+      return h(
+        React.Fragment,
+        null,
+        h(AgentHandoff, { text: t('copy.schneider', { path: project.path }), t }),
+        h('div', { className: 'ap-hint' }, t('schneider.note')),
+        h(MetaGrid, {
+          cells: [
+            { label: t('meta.type'), value: data?.cpu ?? 'M221' },
+            { label: t('meta.size'), value: formatBytes(project.sizeBytes) },
+            { label: t('meta.modified'), value: formatDate(project.modifiedAt) },
+          ],
+        }),
+        state.loading ? h('div', { className: 'ap-hint' }, t('schneider.reading')) : null,
+        state.error ? h('div', { className: 'ap-error' }, t('error.prefix', { error: state.error })) : null,
+        !state.loading && !state.error && pous.length === 0
+          ? h('div', { className: 'ap-hint' }, t('schneider.noRungs'))
+          : null,
+        pous.map((pou) =>
+          h(
+            'div',
+            { className: 'ap-section', key: pou.name },
+            h(
+              'div',
+              { className: 'ap-section-head' },
+              h('span', { className: 'ap-section-title' }, pou.name),
+              h('span', { className: 'ap-pou-meta' }, t('schneider.rungs', { n: pou.rungs?.length ?? 0 })),
+            ),
+            h(
+              'div',
+              { className: 'ap-rungs' },
+              (pou.rungs ?? []).map((rung, index) =>
+                h(
+                  'div',
+                  { className: 'ap-rung', key: index },
+                  h('span', { className: 'ap-rung-index' }, `R${index + 1}`),
+                  h(
+                    'div',
+                    { className: 'ap-rung-body' },
+                    rung.comment || rung.name ? h('div', { className: 'ap-hint' }, rung.comment || rung.name) : null,
+                    h('pre', { className: 'ap-code' }, (rung.il ?? []).join('\n') || t('schneider.emptyRung')),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        data && Object.keys(data.symbols ?? {}).length > 0
+          ? h(
+              'div',
+              { className: 'ap-section' },
+              h('div', { className: 'ap-section-head' }, h('span', { className: 'ap-section-title' }, t('schneider.symbols'))),
+              h(
+                'div',
+                { className: 'ap-chips' },
+                Object.entries(data.symbols).map(([address, symbol]) =>
+                  h('span', { className: 'ap-chip', key: address }, `${address} = ${symbol}`),
+                ),
+              ),
+            )
+          : null,
+      )
+    }
+
     function StDetail({ project, t, revision }) {
       const [source, setSource] = React.useState({ loading: true, text: '', error: null })
       React.useEffect(() => {
@@ -2255,6 +2361,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'ap-path' }, detail.path),
         ),
         detail.kind === 'sysmac' ? h(SysmacDetail, { key: detail.path, project: detail, t, revision }) : null,
+        detail.kind === 'schneider' ? h(SchneiderDetail, { key: detail.path, project: detail, t, revision }) : null,
         detail.kind === 'st' ? h(StDetail, { key: detail.path, project: detail, t, revision }) : null,
         detail.kind === 'tia' ? h(TiaDetail, { key: detail.path, project: detail, t, revision }) : null,
       )
