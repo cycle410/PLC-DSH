@@ -119,7 +119,7 @@
 
 | 工具 | 用途 |
 |---|---|
-| `plc_env` | 探测本机 PLC 工具链（只读） |
+| `plc_env` | 探测本机 PLC/HMI 工具链：TIA、Sysmac、EasyBuilder Pro、Micro/WIN SMART、GX Works2/3、EPLAN（只读） |
 | `plc_sysmac` | `scan` / `overview` / `variables` / `pou` / `export-variables` / `design` / `create` / `verify` / `review` / `compile`：读写 `.smc2`、静态校验、plc-skill 设计审查、原厂编译 |
 | `plc_st` | `scan` / `convert`：`.st` → Sysmac 可导入的 IEC 61131-10 XML |
 | `plc_tia` | `plan` / `run`：通过 TIA Openness 建工程、列块、导入 SCL、删块、编译、导出块、读标签表、读块接口（`readBlocks`） |
@@ -260,7 +260,7 @@
 
 ## 部署到你的 DSH agent
 
-本插件是一个 DSH bundle：装进 DSH 后会在左侧栏出现「PLC 工程台」入口，并注册 5 个工具（`plc_env`、`plc_sysmac`、`plc_st`、`plc_tia`、`plc_io`）。
+本插件是一个 DSH bundle：装进 DSH 后会在左侧栏出现「PLC 工程台」入口，并注册 7 个工具（`plc_env`、`plc_sysmac`、`plc_st`、`plc_tia`、`plc_io`、`plc_schneider`、`plc_eplan`）。
 
 ### 前提
 
