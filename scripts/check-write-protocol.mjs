@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -117,7 +117,7 @@ const tiaTable = tiaPointTable(
 check('TIA point table uses S7 absolute CSV', tiaTable.rows === 1 && tiaTable.text.includes('PLC_1,Start,I0.0,BOOL,start,PLC tags'))
 const sysmacTool = tools.find((tool) => tool.name === 'plc_sysmac')
 const createdPath = join(work, 'tool-create.smc2')
-const created = await sysmacTool.execute({
+const createArgs = {
   action: 'create',
   template: join(examplesDir, 'AgentPLC_Demo.smc2'),
   output: createdPath,
@@ -126,7 +126,18 @@ const created = await sysmacTool.execute({
   variables: [{ name: 'Start', dataType: 'BOOL', comment: 'start' }],
   pous: [{ name: 'PRG_ToolTest', stText: 'RETURN;' }],
   overwrite: true,
-})
+}
+const preview = await sysmacTool.execute({ ...createArgs, preview: true })
+const previewData = typeof preview.data === 'string' ? JSON.parse(preview.data) : preview.data
+check('plc_sysmac create preview returns a planId', preview.ok === true && Boolean(previewData.planId) && !existsSync(createdPath))
+let refusedCreate = false
+try {
+  await sysmacTool.execute(createArgs)
+} catch (error) {
+  refusedCreate = /requires a planId|preview:true/i.test(error instanceof Error ? error.message : String(error))
+}
+check('plc_sysmac create without planId is refused', refusedCreate)
+const created = await sysmacTool.execute({ ...createArgs, planId: previewData.planId })
 const createdData = typeof created.data === 'string' ? JSON.parse(created.data) : created.data
 check('plc_sysmac create reports stages and audit', created.ok === true && createdData.stages?.some((entry) => entry.name === 'write') && Boolean(createdData.audit?.hash))
 const auditAfter = await auditTool.execute({ action: 'list', limit: 100 })
@@ -140,6 +151,21 @@ const pointsResult = await hmiTool.execute({
 })
 const pointsData = typeof pointsResult.data === 'string' ? JSON.parse(pointsResult.data) : pointsResult.data
 check('plc_hmi points reports stages and audit', pointsResult.ok === true && pointsData.format === 'sysmac-txt' && pointsData.stages?.some((entry) => entry.name === 'write') && Boolean(pointsData.audit?.hash))
+const pluginDir = join(dirname(fileURLToPath(import.meta.url)), '..')
+const smbp = join(work, 'preview.smbp')
+const templatePath = join(pluginDir, 'python', 'schneider', 'schneider_mcp', 'templates', 'TM221M16R.smbp')
+if (existsSync(templatePath)) {
+  copyFileSync(templatePath, smbp)
+  const before = readFileSync(smbp)
+  const schneiderTool = tools.find((tool) => tool.name === 'plc_schneider')
+  const rungs = [{ elements: [{ kind: 'NO', args: ['%I0.0'] }, { kind: 'OUT', args: ['%M0'] }] }]
+  const schPreview = await schneiderTool.execute({ action: 'write', path: smbp, rungs, preview: true })
+  const schPreviewData = typeof schPreview.data === 'string' ? JSON.parse(schPreview.data) : schPreview.data
+  check('Schneider preview does not modify the project', schPreview.ok === true && Boolean(schPreviewData.planId) && Buffer.compare(before, readFileSync(smbp)) === 0)
+  const schWrite = await schneiderTool.execute({ action: 'write', path: smbp, rungs, planId: schPreviewData.planId })
+  const schWriteData = typeof schWrite.data === 'string' ? JSON.parse(schWrite.data) : schWrite.data
+  check('Schneider apply reads back and audits', schWrite.ok === true && schWriteData.outcome === 'committed' && Boolean(schWriteData.stages) && Boolean(schWriteData.audit?.hash))
+}
 
 rmSync(process.env.APPDATA, { recursive: true, force: true })
 if (failures > 0) {

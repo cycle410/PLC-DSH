@@ -47,7 +47,9 @@
 }
 ```
 
-生成后用 `plc_sysmac overview` 复查，或在 Sysmac Studio 里直接打开编译。已实测：改名、换变量表、写 ST 正文、改控制器字符串这四类改动单独和组合都通过；用真实工程生成的中文示例也能在 Sysmac Studio 正常打开。
+生成后先用 `plc_sysmac overview` 复查，或在 Sysmac Studio 里直接打开编译。已实测：改名、换变量表、写 ST 正文、改控制器字符串这四类改动单独和组合都通过；用真实工程生成的中文示例也能在 Sysmac Studio 正常打开。
+
+> 当前 `create` 是预览/执行两步：先以 `preview: true` 调用拿到 `planId`，再用同一组参数加 `planId` 执行；模板、目标或 ST 输入变化会返回 `PLAN_STALE` / `PLAN_MISMATCH`。
 
 生成后默认自动跑一次**静态校验**（`verify: false` 可关闭），结果写在工具返回里；也可以用 `plc_sysmac` 的 `verify` 动作单独复查。校验不是原厂编译器：它抓的是生成最容易犯的错（未声明变量、重复定义、地址冲突、块不配平）。
 
@@ -126,10 +128,10 @@
 | 工具 | 用途 |
 |---|---|
 | `plc_env` | 探测本机 PLC/HMI 工具链：TIA、Sysmac、EasyBuilder Pro、Micro/WIN SMART、GX Works2/3、EPLAN、TIA Workbench（只读） |
-| `plc_sysmac` | `scan` / `overview` / `variables` / `pou` / `export-variables` / `design` / `create` / `verify` / `review` / `compile`：读写 `.smc2`、静态校验、plc-skill 设计审查、原厂编译 |
+| `plc_sysmac` | `scan` / `overview` / `variables` / `pou` / `export-variables` / `design` / `create` / `verify` / `review` / `compile`：读写 `.smc2`、静态校验、plc-skill 设计审查、原厂编译；`create` 先用 `preview:true` 拿 `planId` |
 | `plc_st` | `scan` / `lint` / `convert`：SCL 静态预检（行尾注释、TEMP 定时器/边沿、块配对、CASE、重复写者）与 `.st` → Sysmac XML |
 | `plc_tia` | `plan` / `run`：通过 TIA Openness 建工程、列块、导入 SCL、删块、编译、导出块、读标签表、读块接口；写操作必须带 `planId`，预览后目标变化返回 `PLAN_STALE` |
-| `plc_schneider` | `status` / `instructions` / `listTemplates` / `new` / `write` / `read` / `validate`：离线编辑施耐德 M221 `.smbp`（rung JSON → IL，写后回读） |
+| `plc_schneider` | `status` / `instructions` / `listTemplates` / `new` / `write` / `read` / `validate`：离线编辑施耐德 M221 `.smbp`（rung JSON → IL，写后回读）；`write` 先用 `preview:true` 拿 `planId` |
 | `plc_eplan` | `status` / `open` / `exportPdf` / `action` / `script`：通过 EPLAN Remote Client 驱动正在运行的 EPLAN Electric P8；自动建页尚未实现 |
 | `plc_io` | 统一 IO 清单：输入 / 输出 / IO 区 / 存储 / 内部，带地址与所属变量表（只读） |
 | `plc_audit` | 读取/校验写操作哈希链审计日志（`list` / `verify`） |
@@ -139,7 +141,7 @@
 
 ### 写入协议与审计
 
-- `plc_tia` 的写操作必须先用 `action: "plan"` 预览；`plan` 返回 `planId`，`run` 必须带上它。预览后工程、源文件或参数发生变化会返回 `PLAN_STALE` / `PLAN_MISMATCH`，不会执行写入。
+- `plc_tia` 的写操作必须先用 `action: "plan"` 预览；`plan` 返回 `planId`，`run` 必须带上它。`plc_sysmac create` 与 `plc_schneider write` 同样先传 `preview:true`，再用返回的 `planId` 执行。预览后工程、源文件或参数发生变化会返回 `PLAN_STALE` / `PLAN_MISMATCH`，不会执行写入。
 - 人工审批仍由 DSH/对话流程保证，本插件强制的是：先有只读计划、计划内容与目标指纹一致、写入后给出分阶段证据和审计记录；它不能替代用户对写入内容的判断。
 - 写入结果带 `stages`（write / readback / compile / save）和 `outcome`；结果不明确的写入报告 `OUTCOME_UNKNOWN`，不会自动重试。
 - Sysmac / Schneider / ST / HMI 点表写出同样返回 `stages`，并记录到哈希链审计日志：`%APPDATA%\dsh-agentplc\audit.jsonl`（`plc_audit` 查看与校验）。
@@ -309,7 +311,7 @@ git clone https://github.com/cycle410/PLC-DSH.git D:\tools\agentplc-plugin
 ```powershell
 cd D:\tools\agentplc-plugin
 npm pack
-# 得到 local-dsh-agentplc-<version>.tgz（当前 0.5.0），交给别人
+# 得到 local-dsh-agentplc-<version>.tgz（当前 0.5.1），交给别人
 # 对方在 DSH 里 install_bundle，target 指向这个 tgz
 ```
 
