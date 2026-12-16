@@ -168,7 +168,10 @@ if (existsSync(templatePath)) {
   check('Schneider apply reads back and audits', schWrite.ok === true && schWriteData.outcome === 'committed' && Boolean(schWriteData.stages) && Boolean(schWriteData.audit?.hash))
 }
 
+let mockCanvasWidgets = [{ type: 'text' }]
+let mockGenerateCalls = 0
 const mockHmi = createServer((request, response) => {
+  request.resume()
   if (request.headers['x-api-key'] !== 'test-hmi-key') {
     response.writeHead(401, { 'content-type': 'application/json' })
     response.end(JSON.stringify({ detail: 'unauthorized' }))
@@ -183,7 +186,13 @@ const mockHmi = createServer((request, response) => {
   } else if (url.pathname === '/api/windows') {
     body = { project: 'mock.emtp', window_no: 10, windows: [{ window_no: 10, name: 'WINDOW_010', is_active: true }] }
   } else if (url.pathname === '/api/canvas') {
-    body = { project: 'mock.emtp', window_no: 10, objects: [{ index: 1, type: 'text' }] }
+    body = { project: 'mock.emtp', window_no: 10, window_name: 'WINDOW_010', scope: 'mock-scope', count: mockCanvasWidgets.length, widgets: mockCanvasWidgets }
+  } else if (url.pathname === '/api/layout/validate') {
+    body = { ok: true, errors: [], warnings: [] }
+  } else if (url.pathname === '/api/generate') {
+    mockGenerateCalls += 1
+    mockCanvasWidgets = [...mockCanvasWidgets, { type: 'text', x: 1, y: 1 }]
+    body = { ok: true, count: 1 }
   } else {
     response.writeHead(404, { 'content-type': 'application/json' })
     response.end(JSON.stringify({ detail: 'not found' }))
@@ -204,10 +213,36 @@ try {
   check('plc_hmi lists EBPro windows through the service', windows.ok === true && windowsData.body?.project === 'mock.emtp')
   const canvas = await hmiTool.execute({ action: 'canvas' })
   const canvasData = typeof canvas.data === 'string' ? JSON.parse(canvas.data) : canvas.data
-  check('plc_hmi reads the active canvas', canvas.ok === true && canvasData.body?.objects?.length === 1)
+  check('plc_hmi reads the active canvas', canvas.ok === true && canvasData.body?.widgets?.length === 1)
   const called = await hmiTool.execute({ action: 'call', tool: 'get_ebpro_environment', arguments: {} })
   const calledData = typeof called.data === 'string' ? JSON.parse(called.data) : called.data
   check('plc_hmi forwards an AI Studio tool call', called.ok === true && calledData.tool === 'get_ebpro_environment')
+  const gated = await hmiTool.execute({ action: 'call', tool: 'generate_hmi_layout', arguments: { widgets: [] } })
+  const gatedData = typeof gated.data === 'string' ? JSON.parse(gated.data) : gated.data
+  check('plc_hmi gates HMI writes behind a preview plan', gated.ok === false && gatedData.code === 'HMI_WRITE_REQUIRES_PLAN')
+  const preview = await hmiTool.execute({
+    action: 'plan',
+    tool: 'generate_hmi_layout',
+    arguments: { widgets: [{ type: 'text', x: 1, y: 1, width: 100, height: 30, label: 'x' }], window_no: 10 },
+  })
+  const previewData = typeof preview.data === 'string' ? JSON.parse(preview.data) : preview.data
+  check('plc_hmi creates a read-only HMI preview plan', preview.ok === true && Boolean(previewData.planId) && mockGenerateCalls === 0)
+  const applied = await hmiTool.execute({ action: 'apply', planId: previewData.planId })
+  const appliedData = typeof applied.data === 'string' ? JSON.parse(applied.data) : applied.data
+  check('plc_hmi applies an HMI plan with readback and audit', applied.ok === true && appliedData.outcome === 'committed' && appliedData.readback?.changed === true && Boolean(appliedData.audit?.hash))
+  const replay = await hmiTool.execute({ action: 'apply', planId: previewData.planId })
+  const replayData = typeof replay.data === 'string' ? JSON.parse(replay.data) : replay.data
+  check('plc_hmi refuses to replay a consumed HMI plan', replay.ok === false && replayData.code === 'PLAN_USED' && mockGenerateCalls === 1)
+  const secondPreview = await hmiTool.execute({
+    action: 'plan',
+    tool: 'generate_hmi_layout',
+    arguments: { widgets: [{ type: 'text', x: 1, y: 1, width: 100, height: 30, label: 'y' }], window_no: 10 },
+  })
+  const secondData = typeof secondPreview.data === 'string' ? JSON.parse(secondPreview.data) : secondPreview.data
+  mockCanvasWidgets = [...mockCanvasWidgets, { type: 'text', x: 20, y: 20 }]
+  const stale = await hmiTool.execute({ action: 'apply', planId: secondData.planId })
+  const staleData = typeof stale.data === 'string' ? JSON.parse(stale.data) : stale.data
+  check('plc_hmi refuses a stale HMI plan before writing', stale.ok === false && staleData.code === 'PLAN_STALE' && mockGenerateCalls === 1)
 } finally {
   await new Promise((resolve) => mockHmi.close(resolve))
   delete process.env.AGENTPLC_HMI_URL

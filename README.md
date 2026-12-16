@@ -136,7 +136,7 @@
 | `plc_eplan` | `status` / `open` / `exportPdf` / `action` / `script`：通过 EPLAN Remote Client 驱动正在运行的 EPLAN Electric P8；自动建页尚未实现 |
 | `plc_io` | 统一 IO 清单：输入 / 输出 / IO 区 / 存储 / 内部，带地址与所属变量表（只读） |
 | `plc_audit` | 读取/校验写操作哈希链审计日志（`list` / `verify`） |
-| `plc_hmi` | `status` / `points` / `service` / `windows` / `canvas` / `tools` / `call`：点表导出 + 本地 EBPro AI Studio 服务（窗口/画布/35 个工具）；不下载 HMI、不连 PLC |
+| `plc_hmi` | `status` / `points` / `service` / `windows` / `canvas` / `tools` / `call` / `plan` / `apply`：点表导出 + 本地 EBPro AI Studio 服务；写操作先预览计划、再按 planId 执行并回读/审计；不下载 HMI、不连 PLC |
 
 面板和工具用的是同一套 Host 实现，面板上的按钮只是把这些操作做成了可视化入口。
 
@@ -145,6 +145,7 @@
 - `plc_tia` 的写操作必须先用 `action: "plan"` 预览；`plan` 返回 `planId`，`run` 必须带上它。`plc_sysmac create` 与 `plc_schneider write` 同样先传 `preview:true`，再用返回的 `planId` 执行。预览后工程、源文件或参数发生变化会返回 `PLAN_STALE` / `PLAN_MISMATCH`，不会执行写入。
 - 人工审批仍由 DSH/对话流程保证，本插件强制的是：先有只读计划、计划内容与目标指纹一致、写入后给出分阶段证据和审计记录；它不能替代用户对写入内容的判断。
 - 写入结果带 `stages`（write / readback / compile / save）和 `outcome`；结果不明确的写入报告 `OUTCOME_UNKNOWN`，不会自动重试。
+- `plc_hmi` 的 HMI 写工具同样先预览：`plan` 只读画布并做布局预检，返回 `planId` 和画布基线；人工批准后用 `apply` 带 `planId` 执行。画布/工程/页面在计划后变化返回 `PLAN_STALE`，计划内容不一致返回 `PLAN_MISMATCH`，已执行返回 `PLAN_USED`。执行后读回画布并生成 `stages`，写入审计；结果不能确认时标记 `OUTCOME_UNKNOWN`，不自动重试。`call` 只允许只读工具，写工具会被拒绝并要求走 `plan`/`apply`。
 - Sysmac / Schneider / ST / HMI 点表写出同样返回 `stages`，并记录到哈希链审计日志：`%APPDATA%\dsh-agentplc\audit.jsonl`（`plc_audit` 查看与校验）。
 - TIA 写操作的计划有效期 2 小时；计划与环境/审计日志都在用户级 `%APPDATA%\dsh-agentplc` 下，不写进扫描目录。
 
@@ -154,8 +155,8 @@
 
 - 配置文件：`%APPDATA%\dsh-agentplc\hmi.json`，包含 `root`（AI Studio 源码/安装目录）、`python`（运行它的 Python）、可选 `url`（默认 `http://127.0.0.1:18888`）；也可用 `AGENTPLC_HMI_ROOT` / `AGENTPLC_HMI_PYTHON` / `AGENTPLC_HMI_URL` / `AGENTPLC_HMI_KEY` 环境变量。
 - 启动：`plc_hmi action=service start:true`；默认用插件内的 `python/weintek_service.py` 在后台启动同一个 REST/MCP 服务（不弹 AI Studio 窗口）；设 `AGENTPLC_HMI_HEADLESS=0` 才回退到 AI Studio 的桌面入口。`status` 同时显示 EBPro 是否安装、服务是否在跑。
-- 读：`windows` 列出 EBPro 工程窗口；`canvas` 读取当前画布；`tools` 列出 35 个 AI Studio 工具；`call` 按名字转发（如 `get_ebpro_environment`、`read_active_canvas`、`generate_hmi_layout`）。
-- 写：`call` 转发 AI Studio 的写工具时会带上 `stages` 并写入审计日志；AI Studio 自己的确认令牌（如 `confirm`/`confirmation_id`）仍要按它的规则传。
+- 读：`windows` 列出 EBPro 工程窗口；`canvas` 读取当前画布；`tools` 列出 35 个 AI Studio 工具；`call` 按名字转发（如 `get_ebpro_environment`、`read_active_canvas`）。
+- 写：先 `plan`（`tool` + `arguments`），只读预检并返回 `planId`；由用户批准后 `apply`（`planId`）执行。写操作会带上 `stages` 并写入审计日志；AI Studio 自己的确认令牌（如 `confirm`/`confirmation_id`）仍要按它的规则传。`call` 只转发只读工具，写工具被拒绝。
 - 边界：EBPro 必须打开工程；编译 native bridge 后画布读取走原生通道，EBPro 可以在后台；没有 native bridge 时剪贴板回退路径需要 EBPro 窗口在前台。AI Studio 与依赖需要单独安装（本机已验证 `EasyBuilder Pro V6.10.02.421s`）；插件不下载 HMI、不连接 PLC。
 
 - Native bridge：AI Studio 的 `native/ebpro_bridge_v3.dll` 和 `ebpro_attach.exe`。本机已用 VS Build Tools 2022 的 C++ x86 工具链编译；`/api/status` 返回 `native_bridge_available: true`、`fast_path_available: true`。重新编译时在 AI Studio 根目录运行 `powershell -File native\build_ebpro_x86.ps1`（需要 `.venv` 可用的 Python）。
@@ -325,7 +326,7 @@ git clone https://github.com/cycle410/PLC-DSH.git D:\tools\agentplc-plugin
 ```powershell
 cd D:\tools\agentplc-plugin
 npm pack
-# 得到 local-dsh-agentplc-<version>.tgz（当前 0.7.0），交给别人
+# 得到 local-dsh-agentplc-<version>.tgz（当前 0.8.0），交给别人
 # 对方在 DSH 里 install_bundle，target 指向这个 tgz
 ```
 
