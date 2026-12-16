@@ -1,4 +1,5 @@
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -165,6 +166,52 @@ if (existsSync(templatePath)) {
   const schWrite = await schneiderTool.execute({ action: 'write', path: smbp, rungs, planId: schPreviewData.planId })
   const schWriteData = typeof schWrite.data === 'string' ? JSON.parse(schWrite.data) : schWrite.data
   check('Schneider apply reads back and audits', schWrite.ok === true && schWriteData.outcome === 'committed' && Boolean(schWriteData.stages) && Boolean(schWriteData.audit?.hash))
+}
+
+const mockHmi = createServer((request, response) => {
+  if (request.headers['x-api-key'] !== 'test-hmi-key') {
+    response.writeHead(401, { 'content-type': 'application/json' })
+    response.end(JSON.stringify({ detail: 'unauthorized' }))
+    return
+  }
+  const url = new URL(request.url, 'http://127.0.0.1')
+  let body
+  if (url.pathname === '/api/status') {
+    body = { ebpro_running: true, active_backends: ['weintek'], instances: [{ hwnd: 1, pid: 1, title: 'mock.emtp', project: 'mock.emtp' }], selected_instance: null, environment_error: null }
+  } else if (url.pathname === '/api/editor/select') {
+    body = { selected_instance: { hwnd: 1, project: 'mock.emtp' }, editor_target: 'mock-target' }
+  } else if (url.pathname === '/api/windows') {
+    body = { project: 'mock.emtp', window_no: 10, windows: [{ window_no: 10, name: 'WINDOW_010', is_active: true }] }
+  } else if (url.pathname === '/api/canvas') {
+    body = { project: 'mock.emtp', window_no: 10, objects: [{ index: 1, type: 'text' }] }
+  } else {
+    response.writeHead(404, { 'content-type': 'application/json' })
+    response.end(JSON.stringify({ detail: 'not found' }))
+    return
+  }
+  response.writeHead(200, { 'content-type': 'application/json' })
+  response.end(JSON.stringify(body))
+})
+await new Promise((resolve) => mockHmi.listen(0, '127.0.0.1', resolve))
+process.env.AGENTPLC_HMI_URL = `http://127.0.0.1:${mockHmi.address().port}`
+process.env.AGENTPLC_HMI_KEY = 'test-hmi-key'
+try {
+  const status = await hmiTool.execute({ action: 'status' })
+  const statusData = typeof status.data === 'string' ? JSON.parse(status.data) : status.data
+  check('plc_hmi reports the local service status', status.ok === true && statusData.service?.running === true)
+  const windows = await hmiTool.execute({ action: 'windows' })
+  const windowsData = typeof windows.data === 'string' ? JSON.parse(windows.data) : windows.data
+  check('plc_hmi lists EBPro windows through the service', windows.ok === true && windowsData.body?.project === 'mock.emtp')
+  const canvas = await hmiTool.execute({ action: 'canvas' })
+  const canvasData = typeof canvas.data === 'string' ? JSON.parse(canvas.data) : canvas.data
+  check('plc_hmi reads the active canvas', canvas.ok === true && canvasData.body?.objects?.length === 1)
+  const called = await hmiTool.execute({ action: 'call', tool: 'get_ebpro_environment', arguments: {} })
+  const calledData = typeof called.data === 'string' ? JSON.parse(called.data) : called.data
+  check('plc_hmi forwards an AI Studio tool call', called.ok === true && calledData.tool === 'get_ebpro_environment')
+} finally {
+  await new Promise((resolve) => mockHmi.close(resolve))
+  delete process.env.AGENTPLC_HMI_URL
+  delete process.env.AGENTPLC_HMI_KEY
 }
 
 rmSync(process.env.APPDATA, { recursive: true, force: true })

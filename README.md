@@ -19,7 +19,8 @@
 - **工具链体检**：TIA Portal / Openness 程序集 / `Siemens TIA Openness` 用户组、Sysmac Studio、EasyBuilder Pro、STEP 7-Micro/WIN SMART、GX Works2/3、EPLAN、TIA Workbench、.NET Framework、PowerShell、Python 3，一次看清。
 - **写入协议**：写操作返回 `stages`（write / readback / compile / save）和 `outcome`；TIA 写操作必须经过 `plan` 拿到 `planId`，目标或参数变化返回 `PLAN_STALE` / `PLAN_MISMATCH`；不明确的结果标 `OUTCOME_UNKNOWN` 且不自动重试；每次写入记录哈希链审计日志。`plc_audit` 可查看和校验。
 - **SCL 静态预检**：`plc_st action=lint` 检查行尾 `//`（TIA 可能静默跳块）、`VAR_TEMP` 中的定时器/边沿实例、块配对、CASE 无 ELSE/标签重复、顶层重复写者；TIA `plan` 也会把这些作为警告给出。
-- **威纶通 HMI 点表**：`plc_hmi` 为 `.smc2` 生成 Sysmac 八列 TXT、为 TIA 生成 S7 绝对地址 CSV（设备/名称/地址/类型/注释/来源），供 EBPro AI Studio 等工具导入；数组/不支持类型会跳过并报告。不下载 HMI、不连接 PLC。
+- **威纶通 HMI 点表**：`plc_hmi points` 为 `.smc2` 生成 Sysmac 八列 TXT、为 TIA 生成 S7 绝对地址 CSV（设备/名称/地址/类型/注释/来源），供 EBPro AI Studio 等工具导入；数组/不支持类型会跳过并报告。
+- **威纶通本地服务**：`plc_hmi service` 检测/启动 EBPro AI Studio（MIT）本地 REST/MCP 服务；`windows` 列 EBPro 窗口，`canvas` 读当前画布，`tools` 列 35 个工具，`call` 转发 AI Studio 工具。画布/剪贴板操作需要 EBPro 窗口在前台；本地服务与依赖不随插件打包，配置方法见下文。写操作进入审计日志。
 
 ## 直接生成工程文件
 
@@ -135,7 +136,7 @@
 | `plc_eplan` | `status` / `open` / `exportPdf` / `action` / `script`：通过 EPLAN Remote Client 驱动正在运行的 EPLAN Electric P8；自动建页尚未实现 |
 | `plc_io` | 统一 IO 清单：输入 / 输出 / IO 区 / 存储 / 内部，带地址与所属变量表（只读） |
 | `plc_audit` | 读取/校验写操作哈希链审计日志（`list` / `verify`） |
-| `plc_hmi` | `status` / `points`：检测 EasyBuilder Pro；为 Sysmac 生成八列 TXT、为 TIA 生成 S7 CSV 点表草稿（不下载 HMI、不连 PLC） |
+| `plc_hmi` | `status` / `points` / `service` / `windows` / `canvas` / `tools` / `call`：点表导出 + 本地 EBPro AI Studio 服务（窗口/画布/35 个工具）；不下载 HMI、不连 PLC |
 
 面板和工具用的是同一套 Host 实现，面板上的按钮只是把这些操作做成了可视化入口。
 
@@ -146,6 +147,18 @@
 - 写入结果带 `stages`（write / readback / compile / save）和 `outcome`；结果不明确的写入报告 `OUTCOME_UNKNOWN`，不会自动重试。
 - Sysmac / Schneider / ST / HMI 点表写出同样返回 `stages`，并记录到哈希链审计日志：`%APPDATA%\dsh-agentplc\audit.jsonl`（`plc_audit` 查看与校验）。
 - TIA 写操作的计划有效期 2 小时；计划与环境/审计日志都在用户级 `%APPDATA%\dsh-agentplc` 下，不写进扫描目录。
+
+### 威纶通 HMI 本地服务
+
+`plc_hmi` 的 `service` / `windows` / `canvas` / `tools` / `call` 接入 **EBPro AI Studio**（MIT）的本地 REST/MCP 服务：
+
+- 配置文件：`%APPDATA%\dsh-agentplc\hmi.json`，包含 `root`（AI Studio 源码/安装目录）、`python`（运行它的 Python）、可选 `url`（默认 `http://127.0.0.1:18888`）；也可用 `AGENTPLC_HMI_ROOT` / `AGENTPLC_HMI_PYTHON` / `AGENTPLC_HMI_URL` / `AGENTPLC_HMI_KEY` 环境变量。
+- 启动：`plc_hmi action=service start:true`；`status` 同时显示 EBPro 是否安装、服务是否在跑。
+- 读：`windows` 列出 EBPro 工程窗口；`canvas` 读取当前画布；`tools` 列出 35 个 AI Studio 工具；`call` 按名字转发（如 `get_ebpro_environment`、`read_active_canvas`、`generate_hmi_layout`）。
+- 写：`call` 转发 AI Studio 的写工具时会带上 `stages` 并写入审计日志；AI Studio 自己的确认令牌（如 `confirm`/`confirmation_id`）仍要按它的规则传。
+- 边界：画布/剪贴板操作需要 EBPro 工程窗口在前台；AI Studio 与依赖需要单独安装（本机已验证 `EasyBuilder Pro V6.10.02.421s`）；插件不下载 HMI、不连接 PLC。
+
+当前机器的已验证配置：`root` 为 `D:\Downloads\WeChatMsg\.agentplc-research\mcp-refs\ebpro-ai-studio-main\ebpro-ai-studio-main`，`python` 为 `D:\Downloads\WeChatMsg\tools\maii-venv\Scripts\python.exe`。源码和虚拟环境不打包进 tgz。
 
 ## 给 Agent / 调用方的规则（生成能编译的程序）
 
@@ -311,7 +324,7 @@ git clone https://github.com/cycle410/PLC-DSH.git D:\tools\agentplc-plugin
 ```powershell
 cd D:\tools\agentplc-plugin
 npm pack
-# 得到 local-dsh-agentplc-<version>.tgz（当前 0.5.1），交给别人
+# 得到 local-dsh-agentplc-<version>.tgz（当前 0.6.0），交给别人
 # 对方在 DSH 里 install_bundle，target 指向这个 tgz
 ```
 
