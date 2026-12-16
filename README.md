@@ -20,7 +20,7 @@
 - **写入协议**：写操作返回 `stages`（write / readback / compile / save）和 `outcome`；TIA 写操作必须经过 `plan` 拿到 `planId`，目标或参数变化返回 `PLAN_STALE` / `PLAN_MISMATCH`；不明确的结果标 `OUTCOME_UNKNOWN` 且不自动重试；每次写入记录哈希链审计日志。`plc_audit` 可查看和校验。
 - **SCL 静态预检**：`plc_st action=lint` 检查行尾 `//`（TIA 可能静默跳块）、`VAR_TEMP` 中的定时器/边沿实例、块配对、CASE 无 ELSE/标签重复、顶层重复写者；TIA `plan` 也会把这些作为警告给出。
 - **威纶通 HMI 点表**：`plc_hmi points` 为 `.smc2` 生成 Sysmac 八列 TXT、为 TIA 生成 S7 绝对地址 CSV（设备/名称/地址/类型/注释/来源），供 EBPro AI Studio 等工具导入；数组/不支持类型会跳过并报告。
-- **威纶通本地服务**：`plc_hmi service` 检测/启动 EBPro AI Studio（MIT）本地 REST/MCP 服务；`windows` 列 EBPro 窗口，`canvas` 读当前画布，`tools` 列 35 个工具，`call` 转发 AI Studio 工具。画布/剪贴板操作需要 EBPro 窗口在前台；本地服务与依赖不随插件打包，配置方法见下文。写操作进入审计日志。
+- **威纶通本地服务**：`plc_hmi service` 以 headless 方式检测/启动 EBPro AI Studio（MIT）本地 REST/MCP 服务；`windows` 列 EBPro 窗口，`canvas` 读当前画布，`tools` 列 35 个工具，`call` 转发 AI Studio 工具。编译 native bridge 后 `canvas` 可在 EBPro 不在前台时读取；未编译时退回剪贴板路径，需要 EBPro 在前台。本地服务与依赖不随插件打包，配置方法见下文。写操作进入审计日志。
 
 ## 直接生成工程文件
 
@@ -156,9 +156,10 @@
 - 启动：`plc_hmi action=service start:true`；默认用插件内的 `python/weintek_service.py` 在后台启动同一个 REST/MCP 服务（不弹 AI Studio 窗口）；设 `AGENTPLC_HMI_HEADLESS=0` 才回退到 AI Studio 的桌面入口。`status` 同时显示 EBPro 是否安装、服务是否在跑。
 - 读：`windows` 列出 EBPro 工程窗口；`canvas` 读取当前画布；`tools` 列出 35 个 AI Studio 工具；`call` 按名字转发（如 `get_ebpro_environment`、`read_active_canvas`、`generate_hmi_layout`）。
 - 写：`call` 转发 AI Studio 的写工具时会带上 `stages` 并写入审计日志；AI Studio 自己的确认令牌（如 `confirm`/`confirmation_id`）仍要按它的规则传。
-- 边界：画布/剪贴板操作需要 EBPro 工程窗口在前台；AI Studio 与依赖需要单独安装（本机已验证 `EasyBuilder Pro V6.10.02.421s`）；插件不下载 HMI、不连接 PLC。
+- 边界：EBPro 必须打开工程；编译 native bridge 后画布读取走原生通道，EBPro 可以在后台；没有 native bridge 时剪贴板回退路径需要 EBPro 窗口在前台。AI Studio 与依赖需要单独安装（本机已验证 `EasyBuilder Pro V6.10.02.421s`）；插件不下载 HMI、不连接 PLC。
 
-当前机器的已验证配置：`root` 为 `D:\Downloads\WeChatMsg\tools\ebpro-ai-studio`，`python` 为 `D:\Downloads\WeChatMsg\tools\maii-venv\Scripts\python.exe`。源码和虚拟环境不打包进 tgz。
+- Native bridge：AI Studio 的 `native/ebpro_bridge_v3.dll` 和 `ebpro_attach.exe`。本机已用 VS Build Tools 2022 的 C++ x86 工具链编译；`/api/status` 返回 `native_bridge_available: true`、`fast_path_available: true`。重新编译时在 AI Studio 根目录运行 `powershell -File native\build_ebpro_x86.ps1`（需要 `.venv` 可用的 Python）。
+- 当前机器的已验证配置：`root` 为 `D:\Downloads\WeChatMsg\tools\ebpro-ai-studio`，`python` 为 `D:\Downloads\WeChatMsg\tools\maii-venv\Scripts\python.exe`。源码和虚拟环境不打包进 tgz。
 
 ## 给 Agent / 调用方的规则（生成能编译的程序）
 
@@ -324,7 +325,7 @@ git clone https://github.com/cycle410/PLC-DSH.git D:\tools\agentplc-plugin
 ```powershell
 cd D:\tools\agentplc-plugin
 npm pack
-# 得到 local-dsh-agentplc-<version>.tgz（当前 0.6.1），交给别人
+# 得到 local-dsh-agentplc-<version>.tgz（当前 0.7.0），交给别人
 # 对方在 DSH 里 install_bundle，target 指向这个 tgz
 ```
 
