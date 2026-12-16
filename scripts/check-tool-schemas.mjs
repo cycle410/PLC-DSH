@@ -10,6 +10,10 @@
 import { AgentPlcService } from '../lib/service.js'
 
 const TYPES = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object', 'null'])
+// The DSH tool compiler emits parameter names alongside JSON Schema keywords, so a
+// parameter literally named "format" is validated as the schema keyword and rejected
+// by the provider ("is not of type 'string'"). Rename such parameters (e.g. outputFormat).
+const RESERVED_PARAMETER_NAMES = new Set(['format'])
 const problems = []
 
 function checkNode(node, path) {
@@ -51,6 +55,11 @@ for (const tool of tools) {
   if (tool.parameters === null || typeof tool.parameters !== 'object') {
     problems.push(`tool ${tool.name}: parameters must be an object`)
     continue
+  }
+  for (const key of Object.keys(tool.parameters)) {
+    if (RESERVED_PARAMETER_NAMES.has(key)) {
+      problems.push(`tool ${tool.name}: parameter "${key}" collides with a JSON Schema keyword; rename it (e.g. outputFormat)`)
+    }
   }
   for (const [key, value] of Object.entries(tool.parameters)) checkNode(value, `${tool.name}.parameters.${key}`)
   if (tool.output !== undefined) {

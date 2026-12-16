@@ -135,10 +135,11 @@ check('plc_sysmac create is in the audit log', auditAfter.ok === true && auditDa
 const pointsResult = await hmiTool.execute({
   action: 'points',
   path: createdPath,
+  outputFormat: 'sysmac-txt',
   output: join(work, 'hmi-demo.txt'),
 })
 const pointsData = typeof pointsResult.data === 'string' ? JSON.parse(pointsResult.data) : pointsResult.data
-check('plc_hmi points reports stages and audit', pointsResult.ok === true && pointsData.stages?.some((entry) => entry.name === 'write') && Boolean(pointsData.audit?.hash))
+check('plc_hmi points reports stages and audit', pointsResult.ok === true && pointsData.format === 'sysmac-txt' && pointsData.stages?.some((entry) => entry.name === 'write') && Boolean(pointsData.audit?.hash))
 
 rmSync(process.env.APPDATA, { recursive: true, force: true })
 if (failures > 0) {
