@@ -32,6 +32,7 @@ function runScript(name) {
 
 runScript('check-tool-schemas.mjs')
 runScript('check-client.mjs')
+runScript('check-write-protocol.mjs')
 
 const workDir = mkdtempSync(join(tmpdir(), 'agentplc-smoke-'))
 try {

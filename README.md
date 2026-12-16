@@ -1,6 +1,6 @@
 # PLC 工程台 · AgentPLC workspace
 
-左侧栏里的 PLC 工程工作区，把对话、工程工具和项目知识放在同一个面板里。当前版本聚焦三条 PLC 线：**欧姆龙 Sysmac Studio**、**西门子 TIA Portal**、**施耐德 Machine Expert - Basic（M221）**，并通过 Remote Client 接入 **EPLAN Electric P8** 做电气图纸与 PDF 导出。仓库：<https://github.com/cycle410/PLC-DSH>
+左侧栏里的 PLC 工程工作区，把对话、工程工具和项目知识放在同一个面板里。当前版本聚焦三条 PLC 线：**欧姆龙 Sysmac Studio**、**西门子 TIA Portal**、**施耐德 Machine Expert - Basic（M221）**，并通过 Remote Client 接入 **EPLAN Electric P8** 做电气图纸与 PDF 导出，同时提供威纶通 EasyBuilder Pro 的点表桥接。仓库：<https://github.com/cycle410/PLC-DSH>
 
 ## 面板能做什么
 
@@ -16,7 +16,10 @@
 - **施耐德 M221**：扫描 `.smbp`，详情页按 POU 显示 rung、IL 和符号，并给出 Agent 交接提示；离线读取/写入，编译仍需在 Machine Expert - Basic 里完成。
 - **工程列表**：左侧按 SMC2 / TIA / M221 / ST 过滤，搜索名称或路径；状态条显示工具链和各类工程数量。
 - **施耐德 M221 离线编辑**：`plc_schneider` 直接读写 Machine Expert - Basic 的 `.smbp`（纯 XML）：校验 M221 地址（`%I0.n` / `%Q0.n` / `%Mn` / `%TMn.Q` / `%Cn.D`），把 rung JSON 写成 IL 并回读比对，支持 NO/NC/上升沿/下降沿、OUT/SET/RST、TON/TOF/TP、CTU 和并联分支；不需要装 Machine Expert 也能生成和检查，编译仍需在 Machine Expert 里做。
-- **工具链体检**：TIA Portal / Openness 程序集 / `Siemens TIA Openness` 用户组、Sysmac Studio、.NET Framework、PowerShell、Python 3，一次看清。
+- **工具链体检**：TIA Portal / Openness 程序集 / `Siemens TIA Openness` 用户组、Sysmac Studio、EasyBuilder Pro、STEP 7-Micro/WIN SMART、GX Works2/3、EPLAN、TIA Workbench、.NET Framework、PowerShell、Python 3，一次看清。
+- **写入协议**：写操作返回 `stages`（write / readback / compile / save）和 `outcome`；TIA 写操作必须经过 `plan` 拿到 `planId`，目标或参数变化返回 `PLAN_STALE` / `PLAN_MISMATCH`；不明确的结果标 `OUTCOME_UNKNOWN` 且不自动重试；每次写入记录哈希链审计日志。`plc_audit` 可查看和校验。
+- **SCL 静态预检**：`plc_st action=lint` 检查行尾 `//`（TIA 可能静默跳块）、`VAR_TEMP` 中的定时器/边沿实例、块配对、CASE 无 ELSE/标签重复、顶层重复写者；TIA `plan` 也会把这些作为警告给出。
+- **威纶通 HMI 点表**：`plc_hmi` 为 `.smc2` 生成 Sysmac 八列 TXT、为 TIA 生成 S7 绝对地址 CSV（设备/名称/地址/类型/注释/来源），供 EBPro AI Studio 等工具导入；数组/不支持类型会跳过并报告。不下载 HMI、不连接 PLC。
 
 ## 直接生成工程文件
 
@@ -81,7 +84,8 @@
 
 ```jsonc
 {
-  "action": "run",                 // 先 plan 审查命令，再 run
+  "action": "run",                 // 先 action: "plan" 审查命令，再把返回的 planId 原样带上
+  "planId": "<plan 返回的 UUID>",
   "operation": "create",
   "projectPath": "D:\\项目\\Line1",  // 不写后缀 → 按 version 补成 Line1.ap16
   "version": "V16",               // 省略时用 agentplc.tiaDefaultVersion
@@ -92,6 +96,8 @@
 ```
 
 已在本机验证：
+
+> 当前版本对 TIA 写操作强制 `planId`。下面的历史结果来自引入强制预览之前的等价调用；现在需先 `action: "plan"`，再把 `planId` 传给 `run`。
 
 - `plc_tia run create` 生成 `AgentPlcV16.ap16`（V16 API，PLC_1 设备，导入 `FB_Conveyor.scl`，编译 `Success`）。
 - 同一工程上 `list` 读回 `Main, FB_Conveyor`，`importScl` 返回 `state: Success`，`compile` 返回 `Success`。
@@ -119,15 +125,25 @@
 
 | 工具 | 用途 |
 |---|---|
-| `plc_env` | 探测本机 PLC/HMI 工具链：TIA、Sysmac、EasyBuilder Pro、Micro/WIN SMART、GX Works2/3、EPLAN（只读） |
+| `plc_env` | 探测本机 PLC/HMI 工具链：TIA、Sysmac、EasyBuilder Pro、Micro/WIN SMART、GX Works2/3、EPLAN、TIA Workbench（只读） |
 | `plc_sysmac` | `scan` / `overview` / `variables` / `pou` / `export-variables` / `design` / `create` / `verify` / `review` / `compile`：读写 `.smc2`、静态校验、plc-skill 设计审查、原厂编译 |
-| `plc_st` | `scan` / `convert`：`.st` → Sysmac 可导入的 IEC 61131-10 XML |
-| `plc_tia` | `plan` / `run`：通过 TIA Openness 建工程、列块、导入 SCL、删块、编译、导出块、读标签表、读块接口（`readBlocks`） |
+| `plc_st` | `scan` / `lint` / `convert`：SCL 静态预检（行尾注释、TEMP 定时器/边沿、块配对、CASE、重复写者）与 `.st` → Sysmac XML |
+| `plc_tia` | `plan` / `run`：通过 TIA Openness 建工程、列块、导入 SCL、删块、编译、导出块、读标签表、读块接口；写操作必须带 `planId`，预览后目标变化返回 `PLAN_STALE` |
 | `plc_schneider` | `status` / `instructions` / `listTemplates` / `new` / `write` / `read` / `validate`：离线编辑施耐德 M221 `.smbp`（rung JSON → IL，写后回读） |
 | `plc_eplan` | `status` / `open` / `exportPdf` / `action` / `script`：通过 EPLAN Remote Client 驱动正在运行的 EPLAN Electric P8；自动建页尚未实现 |
 | `plc_io` | 统一 IO 清单：输入 / 输出 / IO 区 / 存储 / 内部，带地址与所属变量表（只读） |
+| `plc_audit` | 读取/校验写操作哈希链审计日志（`list` / `verify`） |
+| `plc_hmi` | `status` / `points`：检测 EasyBuilder Pro；为 Sysmac 生成八列 TXT、为 TIA 生成 S7 CSV 点表草稿（不下载 HMI、不连 PLC） |
 
 面板和工具用的是同一套 Host 实现，面板上的按钮只是把这些操作做成了可视化入口。
+
+### 写入协议与审计
+
+- `plc_tia` 的写操作必须先用 `action: "plan"` 预览；`plan` 返回 `planId`，`run` 必须带上它。预览后工程、源文件或参数发生变化会返回 `PLAN_STALE` / `PLAN_MISMATCH`，不会执行写入。
+- 人工审批仍由 DSH/对话流程保证，本插件强制的是：先有只读计划、计划内容与目标指纹一致、写入后给出分阶段证据和审计记录；它不能替代用户对写入内容的判断。
+- 写入结果带 `stages`（write / readback / compile / save）和 `outcome`；结果不明确的写入报告 `OUTCOME_UNKNOWN`，不会自动重试。
+- Sysmac / Schneider / ST / HMI 点表写出同样返回 `stages`，并记录到哈希链审计日志：`%APPDATA%\dsh-agentplc\audit.jsonl`（`plc_audit` 查看与校验）。
+- TIA 写操作的计划有效期 2 小时；计划与环境/审计日志都在用户级 `%APPDATA%\dsh-agentplc` 下，不写进扫描目录。
 
 ## 给 Agent / 调用方的规则（生成能编译的程序）
 
@@ -260,7 +276,7 @@
 
 ## 部署到你的 DSH agent
 
-本插件是一个 DSH bundle：装进 DSH 后会在左侧栏出现「PLC 工程台」入口，并注册 7 个工具（`plc_env`、`plc_sysmac`、`plc_st`、`plc_tia`、`plc_io`、`plc_schneider`、`plc_eplan`）。
+本插件是一个 DSH bundle：装进 DSH 后会在左侧栏出现「PLC 工程台」入口，并注册 9 个工具（`plc_env`、`plc_sysmac`、`plc_st`、`plc_tia`、`plc_io`、`plc_schneider`、`plc_eplan`、`plc_audit`、`plc_hmi`）。
 
 ### 前提
 
@@ -293,7 +309,7 @@ git clone https://github.com/cycle410/PLC-DSH.git D:\tools\agentplc-plugin
 ```powershell
 cd D:\tools\agentplc-plugin
 npm pack
-# 得到 local-dsh-agentplc-<version>.tgz（当前 0.4.0），交给别人
+# 得到 local-dsh-agentplc-<version>.tgz（当前 0.5.0），交给别人
 # 对方在 DSH 里 install_bundle，target 指向这个 tgz
 ```
 
