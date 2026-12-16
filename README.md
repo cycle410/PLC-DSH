@@ -158,7 +158,7 @@
 - 写：`call` 转发 AI Studio 的写工具时会带上 `stages` 并写入审计日志；AI Studio 自己的确认令牌（如 `confirm`/`confirmation_id`）仍要按它的规则传。
 - 边界：画布/剪贴板操作需要 EBPro 工程窗口在前台；AI Studio 与依赖需要单独安装（本机已验证 `EasyBuilder Pro V6.10.02.421s`）；插件不下载 HMI、不连接 PLC。
 
-当前机器的已验证配置：`root` 为 `D:\Downloads\WeChatMsg\.agentplc-research\mcp-refs\ebpro-ai-studio-main\ebpro-ai-studio-main`，`python` 为 `D:\Downloads\WeChatMsg\tools\maii-venv\Scripts\python.exe`。源码和虚拟环境不打包进 tgz。
+当前机器的已验证配置：`root` 为 `D:\Downloads\WeChatMsg\tools\ebpro-ai-studio`，`python` 为 `D:\Downloads\WeChatMsg\tools\maii-venv\Scripts\python.exe`。源码和虚拟环境不打包进 tgz。
 
 ## 给 Agent / 调用方的规则（生成能编译的程序）
 
