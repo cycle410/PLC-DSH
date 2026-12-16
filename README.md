@@ -153,7 +153,7 @@
 `plc_hmi` 的 `service` / `windows` / `canvas` / `tools` / `call` 接入 **EBPro AI Studio**（MIT）的本地 REST/MCP 服务：
 
 - 配置文件：`%APPDATA%\dsh-agentplc\hmi.json`，包含 `root`（AI Studio 源码/安装目录）、`python`（运行它的 Python）、可选 `url`（默认 `http://127.0.0.1:18888`）；也可用 `AGENTPLC_HMI_ROOT` / `AGENTPLC_HMI_PYTHON` / `AGENTPLC_HMI_URL` / `AGENTPLC_HMI_KEY` 环境变量。
-- 启动：`plc_hmi action=service start:true`；`status` 同时显示 EBPro 是否安装、服务是否在跑。
+- 启动：`plc_hmi action=service start:true`；默认用插件内的 `python/weintek_service.py` 在后台启动同一个 REST/MCP 服务（不弹 AI Studio 窗口）；设 `AGENTPLC_HMI_HEADLESS=0` 才回退到 AI Studio 的桌面入口。`status` 同时显示 EBPro 是否安装、服务是否在跑。
 - 读：`windows` 列出 EBPro 工程窗口；`canvas` 读取当前画布；`tools` 列出 35 个 AI Studio 工具；`call` 按名字转发（如 `get_ebpro_environment`、`read_active_canvas`、`generate_hmi_layout`）。
 - 写：`call` 转发 AI Studio 的写工具时会带上 `stages` 并写入审计日志；AI Studio 自己的确认令牌（如 `confirm`/`confirmation_id`）仍要按它的规则传。
 - 边界：画布/剪贴板操作需要 EBPro 工程窗口在前台；AI Studio 与依赖需要单独安装（本机已验证 `EasyBuilder Pro V6.10.02.421s`）；插件不下载 HMI、不连接 PLC。
@@ -324,7 +324,7 @@ git clone https://github.com/cycle410/PLC-DSH.git D:\tools\agentplc-plugin
 ```powershell
 cd D:\tools\agentplc-plugin
 npm pack
-# 得到 local-dsh-agentplc-<version>.tgz（当前 0.6.0），交给别人
+# 得到 local-dsh-agentplc-<version>.tgz（当前 0.6.1），交给别人
 # 对方在 DSH 里 install_bundle，target 指向这个 tgz
 ```
 
